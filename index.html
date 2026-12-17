@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>TOEIC 900+ Command Center — v5.1 (QA Verified)</title>
+<title>TOEIC 900+ Command Center — v5.2 (Full Shuffle + Session Compare)</title>
 <style>
   :root {
     --bg-primary: #090d16;
@@ -870,7 +870,7 @@
       <div>
         <div class="brand-title">
           TOEIC Command Center
-          <span class="pill-tag">v5.1 QA Verified</span>
+          <span class="pill-tag">v5.2 Shuffle & Compare</span>
         </div>
         <div style="font-size:0.74rem; color:var(--text-secondary);">
           100% Offline • 700-Q Engine • ETS Curve • Auto-Advance • Highlighter • SRS
@@ -1309,6 +1309,28 @@
             <button class="icon-btn" style="padding:4px 10px; font-size:0.76rem;" onclick="startErrorDrill()">⚡ ซ่อมข้อผิด (SRS)</button>
           </div>
           <div id="error-log-list" style="display:flex; flex-direction:column; gap:8px; max-height:310px; overflow-y:auto;"></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px;">
+        <div class="card-header">
+          <div class="card-title">📊 ตารางบันทึก &amp; เปรียบเทียบพัฒนาการแต่ละรอบ (Session-by-Session Comparison)</div>
+          <span style="font-size:0.78rem; color:var(--text-secondary);">เปรียบเทียบคะแนนรวม Listening / Reading และส่วนต่าง (Delta) จากรอบก่อนหน้า</span>
+        </div>
+        <div style="overflow-x:auto;">
+          <table style="width:100%; border-collapse:collapse; font-size:0.86rem;">
+            <thead>
+              <tr style="border-bottom:1px solid var(--border-strong); color:var(--text-secondary); text-align:left;">
+                <th style="padding:10px 8px;">รอบสอบ</th>
+                <th style="padding:10px 8px;">โหมด</th>
+                <th style="padding:10px 8px; text-align:right;">Listening</th>
+                <th style="padding:10px 8px; text-align:right;">Reading</th>
+                <th style="padding:10px 8px; text-align:right;">คะแนนรวม (990)</th>
+                <th style="padding:10px 8px; text-align:right;">พัฒนาการเทียบกับรอบก่อน</th>
+              </tr>
+            </thead>
+            <tbody id="session-compare-tbody"></tbody>
+          </table>
         </div>
       </div>
     </section>
@@ -2524,15 +2546,22 @@ function expandQuestionBankTo700() {
 
 expandQuestionBankTo700();
 
+function shuffleArray(arr) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
 function buildOfficial200QuestionExam() {
   const quotas = { 1: 6, 2: 25, 3: 39, 4: 30, 5: 30, 6: 16, 7: 54 };
   const full200 = [];
   [1, 2, 3, 4, 5, 6, 7].forEach(partNum => {
-    const pool = QUESTION_BANK.filter(q => q.part === partNum);
+    const pool = shuffleArray(QUESTION_BANK.filter(q => q.part === partNum));
     const needed = quotas[partNum];
-    const maxStart = Math.max(0, pool.length - needed);
-    const startIdx = Math.floor(Math.random() * (maxStart + 1));
-    full200.push(...pool.slice(startIdx, startIdx + needed));
+    full200.push(...pool.slice(0, needed));
   });
   return full200;
 }
@@ -2986,7 +3015,7 @@ function applySessionFilters(shouldRender = true) {
     filtered = [...QUESTION_BANK];
   }
 
-  session.questions = filtered;
+  session.questions = shuffleArray(filtered);
   session.currentIndex = 0;
   session.answers = {};
   session.flags = {};
@@ -4386,6 +4415,34 @@ function renderAnalytics() {
   renderPartBars();
   renderTopicBars();
   renderErrorLog();
+  renderSessionComparisonTable();
+}
+
+function renderSessionComparisonTable() {
+  const tbody = document.getElementById("session-compare-tbody");
+  if (!tbody) return;
+  const rows = appState.history.map((h, idx) => {
+    const prev = idx > 0 ? appState.history[idx - 1] : null;
+    const diff = prev ? h.total - prev.total : 0;
+    const diffHtml = !prev
+      ? '<span style="color:var(--text-muted);">Baseline</span>'
+      : diff > 0
+        ? `<span style="color:var(--accent-lime); font-weight:700;">+${diff} ▲</span>`
+        : diff < 0
+          ? `<span style="color:var(--accent-rose); font-weight:700;">${diff} ▼</span>`
+          : '<span style="color:var(--text-secondary);">0 ─</span>';
+    return `
+      <tr style="border-bottom:1px solid var(--border-color);">
+        <td style="padding:9px 8px; font-weight:700;">${h.date}</td>
+        <td style="padding:9px 8px;"><span class="mini-tag">${h.mode || "Exam"}</span></td>
+        <td style="padding:9px 8px; text-align:right; font-family:var(--font-mono); color:var(--accent-cyan);">${h.listening}</td>
+        <td style="padding:9px 8px; text-align:right; font-family:var(--font-mono); color:var(--accent-violet);">${h.reading}</td>
+        <td style="padding:9px 8px; text-align:right; font-family:var(--font-mono); font-weight:800; color:${h.total >= 900 ? 'var(--accent-lime)' : 'var(--text-primary)'};">${h.total}</td>
+        <td style="padding:9px 8px; text-align:right; font-family:var(--font-mono);">${diffHtml}</td>
+      </tr>
+    `;
+  }).join("");
+  tbody.innerHTML = rows || '<tr><td colspan="6" style="padding:14px; text-align:center; color:var(--text-muted);">ยังไม่มีประวัติการสอบ</td></tr>';
 }
 
 function renderHistoryLineChart() {
@@ -4533,7 +4590,7 @@ function buildOfflineHTMLString() {
 function downloadOfflineHTML() {
   const htmlContent = buildOfflineHTMLString();
   const blob = new Blob([htmlContent], { type: "text/html;charset=utf-8" });
-  triggerFileDownload(blob, "TOEIC_900_Command_Center_v5_1_QA_Verified.html");
+  triggerFileDownload(blob, "TOEIC_900_Command_Center_v5_2_Shuffle_Compare.html");
   showToast("⬇ ดาวน์โหลดแอปพลิเคชัน HTML v5.1 สำเร็จ!");
 }
 
@@ -4773,9 +4830,10 @@ function closeQAModal() {
 // ============================================================================
 function initApp() {
   try {
-    if (typeof loadState === "function") loadState();
-    if (typeof renderAll === "function") renderAll();
-    else if (typeof switchView === "function") switchView("dashboard");
+    loadState();
+    updateTelemetryHeader();
+    applySessionFilters(true);
+    renderVocabList();
   } catch (err) {
     console.error("Initialization error:", err);
   }
